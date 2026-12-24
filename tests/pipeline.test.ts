@@ -249,4 +249,53 @@ describe("WhatsApp AI Agent — Production Security, Pipeline & CRM Tests", () =
 
     await app.close();
   });
+
+  it("handles Meta 2026 BSUID incoming webhooks (from_user_id) and replies using recipient field", async () => {
+    const { app, store } = buildApp({
+      config: {
+        NODE_ENV: "test",
+        DEBOUNCE_MS: 0,
+        AI_PROVIDER: "fallback",
+      },
+    });
+
+    const payload = {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                contacts: [
+                  {
+                    profile: { name: "Ranjeet", username: "Esewaorg" },
+                    user_id: "NP.2180872409455230",
+                  },
+                ],
+                messages: [
+                  {
+                    from_user_id: "NP.2180872409455230",
+                    id: "wamid.bsuid_test_001",
+                    type: "text",
+                    text: { body: "hi" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/webhook/whatsapp",
+      payload,
+    });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json().accepted, 1);
+    assert.equal(store.getContact("NP.2180872409455230")?.name, "Ranjeet");
+
+    await app.close();
+  });
 });

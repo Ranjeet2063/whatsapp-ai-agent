@@ -8,10 +8,15 @@ interface MetaWebhookBody {
   entry?: Array<{
     changes?: Array<{
       value?: {
-        contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
+        contacts?: Array<{
+          wa_id?: string;
+          user_id?: string;
+          profile?: { name?: string; username?: string };
+        }>;
         messages?: Array<{
           id?: string;
           from?: string;
+          from_user_id?: string;
           type?: string;
           text?: { body?: string };
           interactive?: {
@@ -80,9 +85,12 @@ export function registerWebhookRoutes(
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const value = change.value;
-        const profileName = value?.contacts?.[0]?.profile?.name;
+        const profileName =
+          value?.contacts?.[0]?.profile?.name ??
+          value?.contacts?.[0]?.profile?.username;
         for (const msg of value?.messages ?? []) {
-          const phone = msg.from;
+          // Support both traditional phone numbers (`from`) and Meta 2026 BSUIDs (`from_user_id`, e.g. NP.2180...)
+          const phone = msg.from ?? msg.from_user_id ?? value?.contacts?.[0]?.user_id;
           if (!phone) continue;
 
           const text =

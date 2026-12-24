@@ -25,11 +25,21 @@ export class WhatsAppService {
     return `https://graph.facebook.com/${this.config.WHATSAPP_API_VERSION}/${this.config.WHATSAPP_PHONE_NUMBER_ID}/messages`;
   }
 
+  /**
+   * Meta 2026 BSUID (e.g. "NP.2180872409455230") requires `"recipient"` instead of `"to"`.
+   */
+  private recipientField(target: string): Record<string, string> {
+    if (/^[A-Z]{2}\./.test(target)) {
+      return { recipient: target };
+    }
+    return { to: target };
+  }
+
   async sendText(to: string, body: string): Promise<OutgoingWhatsAppResult> {
     const payload = {
       messaging_product: "whatsapp",
       recipient_type: "individual",
-      to,
+      ...this.recipientField(to),
       type: "text",
       text: { preview_url: true, body },
     };
@@ -53,7 +63,7 @@ export class WhatsAppService {
     const payload = {
       messaging_product: "whatsapp",
       recipient_type: "individual",
-      to,
+      ...this.recipientField(to),
       type: "interactive",
       interactive: {
         type: "button",
