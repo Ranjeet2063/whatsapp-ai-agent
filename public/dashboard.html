@@ -177,7 +177,8 @@
     <div class="tabs">
       <button class="tab active" onclick="switchTab('inbox', this)">Live Inbox &amp; Simulator</button>
       <button class="tab" onclick="switchTab('leads', this)">Leads CRM</button>
-      <button class="tab" onclick="switchTab('kb', this)">Knowledge Base Editor</button>
+      <button class="tab" onclick="switchTab('kb', this)">Knowledge Base</button>
+      <button class="tab" onclick="switchTab('setup', this)">Setup &amp; Go-Live</button>
     </div>
     <div id="statusPill" class="pill">Loading...</div>
   </header>
@@ -260,6 +261,93 @@
         <div id="kbStatus" class="meta"></div>
       </div>
     </div>
+
+    <!-- TAB 4: NON-TECHNICAL SETUP & GO-LIVE WIZARD -->
+    <div id="view-setup" class="view">
+      <div class="panel">
+        <h2>
+          <span>No-Code Setup &amp; Go-Live Wizard (Paste Keys Here — No Terminal Needed)</span>
+          <div class="row">
+            <button class="secondary" onclick="testSetup()">Check Status</button>
+            <button onclick="saveSettings()">Save &amp; Apply Live</button>
+          </div>
+        </h2>
+
+        <div style="background:#070d1f;border:1px solid var(--border);border-radius:10px;padding:12px;">
+          <div class="meta" style="margin-bottom:6px;"><strong>Step 1 — Copy &amp; Paste into Meta WhatsApp Developer Console (Webhook):</strong></div>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="webhookUrlBox" readonly />
+            <button class="secondary" onclick="copyText('webhookUrlBox')">Copy Webhook URL</button>
+          </div>
+          <div class="row">
+            <input id="set_WHATSAPP_VERIFY_TOKEN" placeholder="Verify Token" />
+            <button class="secondary" onclick="copyText('set_WHATSAPP_VERIFY_TOKEN')">Copy Verify Token</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">Company Name</div>
+            <input id="set_COMPANY_NAME" placeholder="Your IT Company Name" style="width:100%" />
+          </div>
+          <div style="flex:1;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">Booking URL (Cal.com / Calendly)</div>
+            <input id="set_BOOKING_URL" placeholder="https://cal.com/your-company" style="width:100%" />
+          </div>
+          <div style="flex:1;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">Portfolio URL</div>
+            <input id="set_PORTFOLIO_URL" placeholder="https://your-company.com" style="width:100%" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1;min-width:200px;">
+            <div class="meta" style="margin-bottom:4px;">AI Provider</div>
+            <select id="set_AI_PROVIDER" style="width:100%">
+              <option value="gemini">Google Gemini (Recommended - Cheap &amp; Fast)</option>
+              <option value="openai">OpenAI (GPT-4o-mini)</option>
+              <option value="fallback">Built-in Offline Fallback (No API Key)</option>
+            </select>
+          </div>
+          <div style="flex:1.5;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">Gemini API Key <span id="lbl_gemini"></span></div>
+            <input id="set_GEMINI_API_KEY" type="password" placeholder="Leave blank to keep existing key" style="width:100%" />
+          </div>
+          <div style="flex:1.5;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">OpenAI API Key <span id="lbl_openai"></span></div>
+            <input id="set_OPENAI_API_KEY" type="password" placeholder="Optional if using Gemini" style="width:100%" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1;min-width:240px;">
+            <div class="meta" style="margin-bottom:4px;">WhatsApp Phone Number ID</div>
+            <input id="set_WHATSAPP_PHONE_NUMBER_ID" placeholder="From Meta WhatsApp API Setup" style="width:100%" />
+          </div>
+          <div style="flex:1.5;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">WhatsApp Permanent Access Token <span id="lbl_wa"></span></div>
+            <input id="set_WHATSAPP_ACCESS_TOKEN" type="password" placeholder="EAA..." style="width:100%" />
+          </div>
+          <div style="flex:1;min-width:240px;">
+            <div class="meta" style="margin-bottom:4px;">Meta App Secret (Security) <span id="lbl_secret"></span></div>
+            <input id="set_WHATSAPP_APP_SECRET" type="password" placeholder="From Meta App Settings -> Basic" style="width:100%" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">Telegram Bot Token (Hot-Lead Alerts) <span id="lbl_tg"></span></div>
+            <input id="set_TELEGRAM_BOT_TOKEN" type="password" placeholder="Optional — from @BotFather" style="width:100%" />
+          </div>
+          <div style="flex:1;min-width:260px;">
+            <div class="meta" style="margin-bottom:4px;">Telegram Chat ID</div>
+            <input id="set_TELEGRAM_CHAT_ID" placeholder="Optional — your Telegram numeric ID" style="width:100%" />
+          </div>
+        </div>
+
+        <div id="setupStatus" class="meta" style="padding:8px 10px;background:#070d1f;border-radius:8px;border:1px solid var(--border);">Ready to configure.</div>
+      </div>
+    </div>
   </div>
 
 <script>
@@ -271,7 +359,64 @@
     document.getElementById(`view-${name}`).classList.add('active');
     btn.classList.add('active');
     if (name === 'kb') loadKb();
+    else if (name === 'setup') loadSettings();
     else refreshAll();
+  }
+
+  function copyText(id) {
+    const el = document.getElementById(id);
+    navigator.clipboard?.writeText(el.value);
+    document.getElementById('setupStatus').textContent = 'Copied to clipboard: ' + el.value;
+  }
+
+  async function loadSettings() {
+    document.getElementById('webhookUrlBox').value = `${window.location.origin}/webhook/whatsapp`;
+    const res = await fetch('/admin/settings');
+    const s = await res.json();
+    for (const k of ['COMPANY_NAME','BOOKING_URL','PORTFOLIO_URL','WHATSAPP_VERIFY_TOKEN','WHATSAPP_PHONE_NUMBER_ID','AI_PROVIDER','TELEGRAM_CHAT_ID']) {
+      const el = document.getElementById(`set_${k}`);
+      if (el && s[k] !== undefined) el.value = s[k];
+    }
+    document.getElementById('lbl_gemini').textContent = s.GEMINI_API_KEY_SET ? `(Saved: ${s.GEMINI_API_KEY_MASKED})` : '(Not set)';
+    document.getElementById('lbl_openai').textContent = s.OPENAI_API_KEY_SET ? `(Saved: ${s.OPENAI_API_KEY_MASKED})` : '(Not set)';
+    document.getElementById('lbl_wa').textContent = s.WHATSAPP_ACCESS_TOKEN_SET ? `(Saved: ${s.WHATSAPP_ACCESS_TOKEN_MASKED})` : '(Not set)';
+    document.getElementById('lbl_secret').textContent = s.WHATSAPP_APP_SECRET_SET ? '(Saved)' : '(Not set)';
+    document.getElementById('lbl_tg').textContent = s.TELEGRAM_BOT_TOKEN_SET ? '(Saved)' : '(Not set)';
+  }
+
+  async function saveSettings() {
+    const keys = [
+      'COMPANY_NAME','BOOKING_URL','PORTFOLIO_URL','WHATSAPP_VERIFY_TOKEN',
+      'WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_ACCESS_TOKEN','WHATSAPP_APP_SECRET',
+      'AI_PROVIDER','GEMINI_API_KEY','OPENAI_API_KEY','TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID'
+    ];
+    const body = {};
+    for (const k of keys) {
+      const val = document.getElementById(`set_${k}`).value.trim();
+      if (val !== '') body[k] = val;
+    }
+    const res = await fetch('/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (res.ok) {
+      for (const secretId of ['set_GEMINI_API_KEY','set_OPENAI_API_KEY','set_WHATSAPP_ACCESS_TOKEN','set_WHATSAPP_APP_SECRET','set_TELEGRAM_BOT_TOKEN']) {
+        document.getElementById(secretId).value = '';
+      }
+      document.getElementById('setupStatus').textContent = 'Settings saved and applied LIVE immediately! (No restart needed)';
+      await loadSettings();
+      await checkHealth();
+    } else {
+      document.getElementById('setupStatus').textContent = 'Save failed: ' + await res.text();
+    }
+  }
+
+  async function testSetup() {
+    const res = await fetch('/admin/test-setup', { method: 'POST' });
+    const d = await res.json();
+    document.getElementById('setupStatus').textContent =
+      `AI: ${d.ai.mode} | WhatsApp: ${d.whatsapp.mode} | Signature Check: ${d.whatsapp.signatureProtected ? 'ON' : 'OFF'} | Telegram: ${d.telegram.configured ? 'ON' : 'OFF'} | DB: ${d.database.mode}`;
   }
 
   async function checkHealth() {

@@ -33,7 +33,10 @@ export class KnowledgeService {
   private kb: CompanyKnowledgeBase;
   private readonly kbPath: string;
 
-  constructor(kbPath?: string) {
+  constructor(
+    kbPath?: string,
+    private readonly persistToDisk: boolean = true
+  ) {
     this.kbPath =
       kbPath ?? path.resolve(process.cwd(), "knowledge", "company_kb.json");
     this.kb = JSON.parse(
@@ -47,7 +50,9 @@ export class KnowledgeService {
 
   update(nextKb: CompanyKnowledgeBase): void {
     this.kb = nextKb;
-    fs.writeFileSync(this.kbPath, JSON.stringify(nextKb, null, 2), "utf8");
+    if (this.persistToDisk) {
+      fs.writeFileSync(this.kbPath, JSON.stringify(nextKb, null, 2), "utf8");
+    }
   }
 
   /**

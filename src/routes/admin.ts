@@ -7,6 +7,7 @@ import type {
 } from "../services/knowledge.js";
 import type { PostgresSyncService } from "../services/pg-store.js";
 import type { MessagePipeline } from "../services/pipeline.js";
+import type { RuntimeSettingsService } from "../services/runtime-settings.js";
 import type { LeadStatus, StoreService } from "../services/store.js";
 import type { WhatsAppService } from "../services/whatsapp.js";
 
@@ -28,6 +29,23 @@ const leadStatusSchema = z.object({
   status: z.enum(["NEW", "QUALIFIED", "BOOKED", "CLOSED"]),
 });
 
+const settingsPatchSchema = z.object({
+  COMPANY_NAME: z.string().optional(),
+  BOOKING_URL: z.string().optional(),
+  PORTFOLIO_URL: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  AI_PROVIDER: z.enum(["gemini", "openai", "fallback"]).optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL: z.string().optional(),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_CHAT_ID: z.string().optional(),
+});
+
 function csvEscape(val: string | undefined): string {
   const s = (val ?? "").replace(/"/g, '""');
   return `"${s}"`;
@@ -40,7 +58,8 @@ export function registerAdminRoutes(
   knowledge: KnowledgeService,
   pipeline: MessagePipeline,
   whatsapp: WhatsAppService,
-  pgSync?: PostgresSyncService
+  pgSync?: PostgresSyncService,
+  runtimeSettings?: RuntimeSettingsService
 ): void {
   const requireAdminAuth = async (
     req: FastifyRequest,
@@ -181,6 +200,76 @@ export function registerAdminRoutes(
       }
       knowledge.update(nextKb);
       return { status: "updated", company: nextKb.company.name };
+    }
+  );
+
+  // Non-technical browser Setup Wizard endpoints
+  app.get("/admin/settings", { preHandler: requireAdminAuth }, async () => {
+    return runtimeSettings
+      ? runtimeSettings.getMaskedSummary()
+      : { COMPANY_NAME: config.COMPANY_NAME };
+  });
+
+  app.put(
+    "/admin/settings",
+    { preHandler: requireAdminAuth },
+    async (req, reply) => {
+      if (!runtimeSettings) {
+        return reply.code(500).send({ error: "Runtime settings unavailable" });
+      }
+      const parsed = settingsPatchSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: parsed.error.flatten() });
+      }
+      const summary = runtimeSettings.update(parsed.data);
+      // Keep Knowledge Base company metadata synced when edited via Setup Wizard
+      const kb = knowledge.getAll();
+      let kbChanged = false;
+      if (parsed.data.COMPANY_NAME && parsed.data.COMPANY_NAME !== kb.company.name) {
+        kb.company.name = parsed.data.COMPANY_NAME;
+        kbChanged = true;
+      }
+      if (parsed.data.BOOKING_URL && parsed.data.BOOKING_URL !== kb.company.booking_url) {
+        kb.company.booking_url = parsed.data.BOOKING_URL;
+        kbChanged = true;
+      }
+      if (parsed.data.PORTFOLIO_URL && parsed.data.PORTFOLIO_URL !== kb.company.portfolio) {
+        kb.company.portfolio = parsed.data.PORTFOLIO_URL;
+        kbChanged = true;
+      }
+      if (kbChanged) {
+        knowledge.update(kb);
+      }
+      return { status: "saved", settings: summary };
+    }
+  );
+
+  app.post(
+    "/admin/test-setup",
+    { preHandler: requireAdminAuth },
+    async () => {
+      const aiReady =
+        (config.AI_PROVIDER === "gemini" && Boolean(config.GEMINI_API_KEY)) ||
+        (config.AI_PROVIDER === "openai" && Boolean(config.OPENAI_API_KEY));
+      return {
+        ai: {
+          configured: aiReady,
+          mode: aiReady
+            ? `${config.AI_PROVIDER} (LIVE)`
+            : "local-smart-fallback (paste Gemini/OpenAI key to enable LLM)",
+        },
+        whatsapp: {
+          configured: whatsapp.isConfigured,
+          signatureProtected: Boolean(config.WHATSAPP_APP_SECRET),
+          mode: whatsapp.isConfigured ? "LIVE Meta Cloud API" : "Dry-run Simulator",
+        },
+        telegram: {
+          configured: Boolean(config.TELEGRAM_BOT_TOKEN && config.TELEGRAM_CHAT_ID),
+        },
+        database: {
+          mode: pgSync?.isEnabled ? "PostgreSQL" : "Local JSON (data/state.json)",
+        },
+      };
     }
   );
 

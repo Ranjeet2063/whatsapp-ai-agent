@@ -221,4 +221,32 @@ describe("WhatsApp AI Agent — Production Security, Pipeline & CRM Tests", () =
 
     await app.close();
   });
+
+  it("supports hot-reload browser Setup Wizard settings while masking secrets", async () => {
+    const { app } = buildApp({
+      config: { NODE_ENV: "test" },
+    });
+
+    const put = await app.inject({
+      method: "PUT",
+      url: "/admin/settings",
+      payload: {
+        COMPANY_NAME: "Himalayan AI Tech",
+        GEMINI_API_KEY: "AIzaSyTestSecretKey123456",
+        WHATSAPP_PHONE_NUMBER_ID: "1234567890",
+      },
+    });
+    assert.equal(put.statusCode, 200);
+
+    const get = await app.inject({ method: "GET", url: "/admin/settings" });
+    assert.equal(get.statusCode, 200);
+    const body = get.json();
+    assert.equal(body.COMPANY_NAME, "Himalayan AI Tech");
+    assert.equal(body.GEMINI_API_KEY_SET, true);
+    assert.equal(body.GEMINI_API_KEY_MASKED, "AIza...3456");
+    // Raw secret must never be exposed by GET /admin/settings
+    assert.equal(body.GEMINI_API_KEY, undefined);
+
+    await app.close();
+  });
 });

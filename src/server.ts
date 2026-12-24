@@ -10,6 +10,7 @@ import { MessageDebouncer } from "./services/debouncer.js";
 import { KnowledgeService } from "./services/knowledge.js";
 import { PostgresSyncService, resolveSchemaPath } from "./services/pg-store.js";
 import { MessagePipeline } from "./services/pipeline.js";
+import { RuntimeSettingsService } from "./services/runtime-settings.js";
 import { StoreService } from "./services/store.js";
 import { TelegramAlertService } from "./services/telegram.js";
 import { WhatsAppService } from "./services/whatsapp.js";
@@ -29,16 +30,26 @@ export interface AppContext {
 export function buildApp(overrides?: {
   config?: Partial<AppConfig>;
   persistFile?: string;
+  settingsFile?: string;
 }): AppContext {
-  const config: AppConfig = {
+  const baseConfig: AppConfig = {
     ...loadConfig(),
     ...(overrides?.config ?? {}),
   };
+  const runtimeSettings = new RuntimeSettingsService(
+    baseConfig,
+    overrides?.settingsFile ??
+      (baseConfig.NODE_ENV === "test"
+        ? undefined
+        : path.join(projectRoot, "data", "runtime_config.json"))
+  );
+  const config = runtimeSettings.current;
 
   const app = Fastify({ logger: config.NODE_ENV !== "test" });
 
   const knowledge = new KnowledgeService(
-    path.join(projectRoot, "knowledge", "company_kb.json")
+    path.join(projectRoot, "knowledge", "company_kb.json"),
+    config.NODE_ENV !== "test"
   );
   const store = new StoreService(
     overrides?.persistFile ??
@@ -66,7 +77,16 @@ export function buildApp(overrides?: {
   );
 
   registerWebhookRoutes(app, config, pipeline);
-  registerAdminRoutes(app, config, store, knowledge, pipeline, whatsapp, pgSync);
+  registerAdminRoutes(
+    app,
+    config,
+    store,
+    knowledge,
+    pipeline,
+    whatsapp,
+    pgSync,
+    runtimeSettings
+  );
 
   void app.register(fastifyStatic, {
     root: path.join(projectRoot, "public"),
