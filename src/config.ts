@@ -14,9 +14,10 @@ const envSchema = z.object({
 
   AI_PROVIDER: z.enum(["gemini", "openai", "fallback"]).default("gemini"),
   GEMINI_API_KEY: z.string().default(""),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
   OPENAI_API_KEY: z.string().default(""),
   OPENAI_MODEL: z.string().default("gpt-4o-mini"),
+  OPENAI_BASE_URL: z.string().default("https://api.openai.com/v1"),
 
   DATABASE_URL: z.string().default(""),
   DEBOUNCE_MS: z.coerce.number().int().min(0).default(2500),

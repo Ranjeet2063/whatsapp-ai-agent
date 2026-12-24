@@ -68,37 +68,48 @@ export class AiAgentService {
     history: ChatMessage[],
     userMessage: string
   ): Promise<AiDecision> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.config.GEMINI_MODEL}:generateContent?key=${this.config.GEMINI_API_KEY}`;
-    const contents = [
-      ...history.slice(-8).map((m) => ({
-        role: m.role === "user" ? "user" : "model",
-        parts: [{ text: m.body }],
-      })),
-      { role: "user", parts: [{ text: userMessage }] },
-    ];
+    const historyBlock = history
+      .slice(-8)
+      .map((m) => `${m.role === "user" ? "Client" : "Assistant"}: ${m.body}`)
+      .join("\n");
+    const fullInput = [
+      historyBlock ? `Conversation so far:\n${historyBlock}\n` : "",
+      `Latest Client Message: ${userMessage}`,
+    ].join("\n");
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: "application/json",
+    // Supports the official Gemini Interactions API (/v1beta/interactions + x-goog-api-key),
+    // including gemini-3.5-flash-lite and gemini-4-hydrogen.
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": this.config.GEMINI_API_KEY,
         },
-      }),
-    });
+        body: JSON.stringify({
+          model: this.config.GEMINI_MODEL,
+          system_instruction: systemPrompt,
+          input: fullInput,
+        }),
+      }
+    );
 
     if (!res.ok) {
-      throw new Error(`Gemini HTTP ${res.status}: ${await res.text()}`);
+      throw new Error(`Gemini Interactions HTTP ${res.status}: ${await res.text()}`);
     }
 
     const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      outputs?: Array<{ text?: string; type?: string }>;
+      output?: string;
+      text?: string;
     };
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    return parseStructuredDecision(raw, "gemini");
+    const raw =
+      data.outputs?.find((o) => typeof o.text === "string")?.text ??
+      data.output ??
+      data.text ??
+      "";
+    return parseStructuredDecision(extractJsonObject(raw), "gemini");
   }
 
   private async callOpenAI(
@@ -106,7 +117,8 @@ export class AiAgentService {
     history: ChatMessage[],
     userMessage: string
   ): Promise<AiDecision> {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const baseUrl = this.config.OPENAI_BASE_URL.replace(/\/+$/, "");
+    const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.config.OPENAI_API_KEY}`,
@@ -128,14 +140,14 @@ export class AiAgentService {
     });
 
     if (!res.ok) {
-      throw new Error(`OpenAI HTTP ${res.status}: ${await res.text()}`);
+      throw new Error(`OpenAI-compatible HTTP ${res.status}: ${await res.text()}`);
     }
 
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
     };
     const raw = data.choices?.[0]?.message?.content ?? "";
-    return parseStructuredDecision(raw, "openai");
+    return parseStructuredDecision(extractJsonObject(raw), "openai");
   }
 
   /**
@@ -269,6 +281,18 @@ function buildSystemPrompt(config: AppConfig, knowledgeContext: string): string 
   }
 }`,
   ].join("\n");
+}
+
+function extractJsonObject(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) return fenced[1].trim();
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    return trimmed.slice(start, end + 1);
+  }
+  return trimmed;
 }
 
 function parseStructuredDecision(
