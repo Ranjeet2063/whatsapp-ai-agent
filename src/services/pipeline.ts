@@ -77,12 +77,24 @@ export class MessagePipeline {
     }
 
     this.debouncer.enqueue(event.phone, text, async (mergedText) => {
-      const outcome = await this.processMergedMessage(
-        event.phone,
-        contact.name,
-        mergedText
-      );
-      onDone?.(outcome);
+      try {
+        const outcome = await this.processMergedMessage(
+          event.phone,
+          contact.name,
+          mergedText
+        );
+        console.log(
+          "[Pipeline] Replied to",
+          event.phone,
+          "| delivered:",
+          outcome.delivery?.delivered,
+          "| provider:",
+          outcome.decision?.providerUsed
+        );
+        onDone?.(outcome);
+      } catch (err) {
+        console.error("[Pipeline] Error replying to", event.phone, err);
+      }
     });
 
     return { accepted: true, duplicate: false };

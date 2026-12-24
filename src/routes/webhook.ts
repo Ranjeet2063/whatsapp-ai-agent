@@ -67,6 +67,14 @@ export function registerWebhookRoutes(
     }
 
     const payload = req.body as MetaWebhookBody;
+    app.log.info(
+      {
+        object: payload?.object,
+        entries: payload?.entry?.length ?? 0,
+        sample: JSON.stringify(payload).slice(0, 1200),
+      },
+      "[Webhook] Received Meta payload"
+    );
     let acceptedCount = 0;
 
     for (const entry of payload.entry ?? []) {
